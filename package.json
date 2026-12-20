@@ -1,0 +1,44 @@
+{
+  "name": "repliqo",
+  "version": "0.3.5",
+  "description": "Run your Repliqo agent on your own machine.",
+  "keywords": [
+    "repliqo",
+    "email",
+    "shared-inbox",
+    "ai-agents",
+    "mcp",
+    "claude-code",
+    "codex"
+  ],
+  "homepage": "https://docs.repliqo.app/mcp/machine/",
+  "bugs": "https://github.com/repliqo/cli/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/repliqo/cli.git"
+  },
+  "author": "Repliqo <hello@repliqo.app> (https://repliqo.app)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "repliqo": "dist/repliqo.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "bun build src/main.ts --target node --outfile dist/repliqo.mjs && chmod +x dist/repliqo.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "prepublishOnly": "bun run typecheck && bun test && bun run build"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.13",
+    "@types/node": "^25.6.0",
+    "typescript": "^6.0.3"
+  }
+}

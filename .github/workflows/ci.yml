@@ -1,0 +1,48 @@
+name: CI
+
+# `npx repliqo connect` runs on macOS, Linux and Windows: unit tests, then the
+# built CLI on Node against a mock Repliqo with a fake runner on PATH.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The CLI has no runtime dependencies; only the typecheck needs installs.
+      - name: Typecheck
+        if: matrix.os == 'ubuntu-latest'
+        run: bun install --frozen-lockfile && bun run typecheck
+
+      - name: Unit tests
+        run: bun test
+
+      - name: Build
+        run: bun build src/main.ts --target node --outfile dist/repliqo.mjs
+
+      - name: CLI on Node
+        run: node dist/repliqo.mjs --version && node dist/repliqo.mjs --help
+
+      - name: Smoke test (pair, wake, run, disconnect)
+        run: bun scripts/smoke.ts
