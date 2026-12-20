@@ -81,7 +81,7 @@ Pass `--runner` again later to switch. The same goes for `--cwd`, `--max-runs` a
 
 ## Development
 
-Needs [Bun](https://bun.sh) and Node.js 22 or newer.
+Needs [Bun](https://bun.sh) 1.3 (CI uses 1.3.1) and Node.js 22 or newer.
 
 ```
 bun install
