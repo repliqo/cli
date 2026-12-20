@@ -1,8 +1,9 @@
 # repliqo
 
-Run your Repliqo agent on your own machine.
+Use Repliqo from your terminal, and run your Repliqo agent on your own machine.
 
 ```
+npx repliqo login
 npx repliqo connect
 ```
 
@@ -10,7 +11,24 @@ Pairs this machine with one Repliqo agent in your browser, then keeps an outboun
 
 Requires Node.js 22 or newer.
 
-## Commands
+## Sign in
+
+```
+npx repliqo login                Sign the CLI in through your browser
+npx repliqo whoami               Show who the CLI acts as, and in which workspace
+npx repliqo workspace [<slug>]   List your workspaces, or pick the one commands use
+npx repliqo logout               Sign the CLI out on this machine
+```
+
+`login` opens Repliqo's consent page, the same one Claude and ChatGPT use: you choose the workspace, the inboxes, and whether its email sends straight away or waits for approval. Like any app connected to Repliqo, the CLI works as an agent of yours, "Repliqo CLI (your name)", with that agent's settings under Settings → Agents. Signing in again on the same machine keeps the same agent.
+
+The sign-in is saved in `~/.config/repliqo/auth.json` (mode 0600) and refreshes itself; after 7 days without use, run `login` again. `logout` deletes it from this machine. To stop the agent everywhere, pause it in Settings → Agents.
+
+For scripts and CI, skip `login` and set `REPLIQO_API_KEY` to a workspace API key (Settings → Agents → Connect an agent → API key). It wins over a saved sign-in. With several workspaces, `REPLIQO_WORKSPACE=<slug>` picks one for a single command.
+
+Exit codes: `0` ok, `1` failed, `2` bad arguments, `3` not signed in or not allowed, `4` Repliqo couldn't be reached.
+
+## Run an agent on this machine
 
 ```
 npx repliqo connect              Pair (first time), then listen for wakes for every agent paired here
@@ -18,8 +36,10 @@ npx repliqo connect --add        Pair another agent; the same process runs them 
 npx repliqo connect --install    Keep listening in the background (launchd on macOS, systemd --user on Linux)
 npx repliqo connect --uninstall  Remove the background service
 npx repliqo status               Show each agent's workspace, device, runner, plus the service state
-npx repliqo logout               Disconnect this machine and delete its config (--agent <name>: just that agent)
+npx repliqo connect --disconnect Disconnect this machine and delete its config (--agent <name>: just that agent)
 ```
+
+Before 0.4, `npx repliqo logout` disconnected the machine. It still does when the CLI isn't signed in.
 
 Runs happen in the directory where you first ran `connect`, so an agent can read a codebase for context. Run from your home folder (or `/`), they happen in an empty `work` folder next to the config instead, so the agent can't read `~/.ssh` and the like. At most 2 run at once, one per conversation. A wake for a conversation that's already running waits; only the newest waiting wake per conversation is kept.
 
@@ -61,14 +81,14 @@ Pass `--runner` again later to switch. The same goes for `--cwd`, `--max-runs` a
 | `--cwd <dir>` | Directory runs happen in |
 | `--max-runs <n>` | Runs at once (default 2) |
 | `--timeout <minutes>` | Stop a run after this long (default 15) |
-| `--no-browser` | Don't open the pairing page |
-| `--agent <name>` | Which agent the settings flags or `logout` apply to |
+| `--no-browser` | Don't open the sign-in or pairing page |
+| `--agent <name>` | Which agent the settings flags or `--disconnect` apply to |
 | `--api <url>` | API origin (also `REPLIQO_API_URL`), default `https://api.repliqo.app` |
 | `--verbose` | Print agent stderr and connection details |
 
 ## Security
 
-- Each agent's device token lives in `~/.config/repliqo/connect.json` or `connect.<agent>.json` (`%APPDATA%\repliqo` on Windows), mode 0600 in a 0700 directory. Revoke it any time with `npx repliqo logout` or from the agent's settings in Repliqo.
+- Each agent's device token lives in `~/.config/repliqo/connect.json` or `connect.<agent>.json` (`%APPDATA%\repliqo` on Windows), mode 0600 in a 0700 directory. Revoke it any time with `npx repliqo connect --disconnect` or from the agent's settings in Repliqo.
 - The agent gets the token only through the `REPLIQO_TOKEN` environment variable. It is never put on a command line. Claude Code's temporary MCP config holds the literal `${REPLIQO_TOKEN}` reference, not the token, and is deleted after each run.
 - By default the agent can only act through Repliqo's MCP tools. Claude Code runs with `--strict-mcp-config`, `--tools Read,Grep,Glob`, `--allowedTools "mcp__repliqo__*"` and `--permission-mode dontAsk`: it can read files in the run directory and use Repliqo, and has no shell or web access. It can't read secret files there, at any depth: `.env`, `.env.*`, `.dev.vars`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `credentials.json`, and anything in `.aws/` or `.ssh/`. Read, Grep and Glob all skip them. Codex runs without your `config.toml` (so none of your other MCP servers or plugins), with its shell, ChatGPT apps, browser and computer use, and web search turned off, in its read-only sandbox. With the shell off, a Codex run has no tool that reads a text file at all. A prompt injected through an email can at most make the agent do what its Repliqo policies already allow, and those still go through approvals.
 - Fix runs (pull requests) add `Edit` and `Write` inside a fresh worktree only. `--restricted` skips user, project and local settings files (so a repository's hooks and anyone's allow rules) and confines file tools to the worktree; hooks are off through `--settings`; `.github`, `.claude`, `.husky`, `.vscode` and git files can't be edited. The agent never gets a shell or GitHub credentials: the CLI checks the diff, commits with `--no-verify` and `core.hooksPath` pointed at an empty folder, pushes, and opens the draft pull request itself.

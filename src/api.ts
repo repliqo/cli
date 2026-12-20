@@ -6,6 +6,27 @@ export const CLI_VERSION: string = version;
 /** An error whose message is fit to show the user as is. */
 export class ApiError extends Error {}
 
+/** Not signed in, or the sign-in expired or isn't allowed: exit code 3. */
+export class NotSignedInError extends ApiError {}
+
+/** Repliqo couldn't be reached: exit code 4. */
+export class NetworkError extends ApiError {}
+
+/** fetch with the CLI's User-Agent and a timeout; a failed connection is a NetworkError. */
+export async function send(url: string, init: RequestInit & { headers?: Record<string, string> }): Promise<Response> {
+  try {
+    return await fetch(url, {
+      ...init,
+      headers: { "User-Agent": `repliqo-cli/${CLI_VERSION}`, ...init.headers },
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new NetworkError(
+      `Can't reach Repliqo at ${new URL(url).origin}. Check your internet connection and try again.`,
+    );
+  }
+}
+
 export type Platform = "macos" | "linux" | "windows";
 
 export type Pairing = {

@@ -10,6 +10,7 @@ describe("parseCliArgs", () => {
     expect(parseCliArgs(["connect"])).toEqual({
       command: "connect",
       add: false,
+      disconnect: false,
       install: false,
       uninstall: false,
       openBrowser: true,
@@ -69,6 +70,21 @@ describe("parseCliArgs", () => {
     expect(parseCliArgs(["connect", "--profile", "work"]).agent).toBe("work");
   });
 
+  test("sign-in commands", () => {
+    expect(parseCliArgs(["login", "--no-browser"])).toMatchObject({ command: "login", openBrowser: false });
+    expect(parseCliArgs(["whoami"]).command).toBe("whoami");
+    expect(parseCliArgs(["workspace"]).target).toBeUndefined();
+    expect(parseCliArgs(["workspace", "fernbrook"])).toMatchObject({ command: "workspace", target: "fernbrook" });
+  });
+
+  test("connect --disconnect replaces logout for the machine", () => {
+    expect(parseCliArgs(["connect", "--disconnect", "--agent", "Pip"])).toMatchObject({
+      command: "connect",
+      disconnect: true,
+      agent: "Pip",
+    });
+  });
+
   test("--help and --version win over the command", () => {
     expect(parseCliArgs(["status", "--help"]).command).toBe("help");
     expect(parseCliArgs(["-v"]).command).toBe("version");
@@ -77,6 +93,9 @@ describe("parseCliArgs", () => {
   test.each([
     [["deploy"], /Unknown command/],
     [["connect", "extra"], /Unexpected argument/],
+    [["workspace", "a", "b"], /Unexpected argument "b"/],
+    [["logout", "--disconnect"], /only works with connect/],
+    [["connect", "--disconnect", "--install"], /can't be combined/],
     [["connect", "--bogus"], /^Unknown option '--bogus'\.$/],
     [["connect", "--runner", "gemini"], /--runner must be/],
     [["connect", "--runner", "claude", "--command", "x"], /only works with --runner custom/],
