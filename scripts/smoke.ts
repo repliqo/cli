@@ -28,6 +28,9 @@ writeFileSync(
   path.join(bin, "fake.mjs"),
   `import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
+// The relay's test message checks \`claude auth status\`: answer it without
+// touching the report, or it can overwrite the wake run's report.
+if (args[0] === "auth") process.exit(0);
 writeFileSync(${JSON.stringify(report)}, JSON.stringify({ args, stdin: readFileSync(0, "utf8"), token: process.env.REPLIQO_TOKEN }));
 process.stdout.write(JSON.stringify({ type: "result", is_error: false, result: "Saved a draft." }));
 `,
