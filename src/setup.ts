@@ -30,7 +30,7 @@ function deviceName(): string {
 }
 
 /** Only ever opens an http(s) URL, passed as one argument. */
-function openBrowser(url: string): boolean {
+export function openBrowser(url: string): boolean {
   // Over SSH or without a display the page would open where nobody is looking.
   if (process.env.SSH_CONNECTION || process.env.SSH_TTY) return false;
   const desktop =

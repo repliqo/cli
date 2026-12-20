@@ -2,7 +2,8 @@
 import { mkdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ApiError, CLI_VERSION, deleteDevice } from "./api.ts";
+import { login, signOut, whoami, workspace } from "./account.ts";
+import { ApiError, CLI_VERSION, deleteDevice, NetworkError, NotSignedInError } from "./api.ts";
 import { HELP, parseCliArgs, type CliOptions } from "./args.ts";
 import {
   configDir,
@@ -438,7 +439,8 @@ function status(): number {
   return 0;
 }
 
-async function logout(options: CliOptions): Promise<number> {
+/** `connect --disconnect` (CLI 0.3's `logout`): disconnect this machine's agents and delete their config. */
+async function disconnect(options: CliOptions): Promise<number> {
   const dir = configDir();
   const pairings = loadPairings(dir);
   if (pairings.length === 0) {
@@ -470,10 +472,36 @@ async function logout(options: CliOptions): Promise<number> {
   return failed ? 1 : 0;
 }
 
+/**
+ * Signs the CLI out (Plan 48). On a machine with Connect pairings and no CLI
+ * sign-in it still disconnects the machine, as `logout` did before 0.4.
+ */
+async function logout(options: CliOptions): Promise<number> {
+  if (options.agent !== undefined) return disconnect(options);
+  const dir = configDir();
+  const pairings = loadPairings(dir);
+  if (signOut(dir)) {
+    console.log("✓ Signed the CLI out on this machine.");
+    if (pairings.length > 0) {
+      console.log(
+        `This machine still runs ${agentNames(pairings)}. To disconnect it: npx repliqo connect --disconnect`,
+      );
+    }
+    return 0;
+  }
+  if (pairings.length > 0) {
+    const code = await disconnect(options);
+    console.log("(`npx repliqo connect --disconnect` is the new way to write this.)");
+    return code;
+  }
+  console.log("The CLI isn't signed in.");
+  return disconnect(options);
+}
+
 async function main(argv: string[]): Promise<number> {
   const major = Number(process.versions.node.split(".")[0]);
   if (major < 22 || typeof WebSocket === "undefined") {
-    console.error(`Repliqo Connect needs Node.js 22 or newer (this is ${process.version}).`);
+    console.error(`The Repliqo CLI needs Node.js 22 or newer (this is ${process.version}).`);
     return 1;
   }
   let options: CliOptions;
@@ -491,11 +519,17 @@ async function main(argv: string[]): Promise<number> {
       console.log(CLI_VERSION);
       return 0;
     case "connect":
-      return connect(options);
+      return options.disconnect ? disconnect(options) : connect(options);
     case "status":
       return status();
     case "logout":
       return logout(options);
+    case "login":
+      return login(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.openBrowser);
+    case "whoami":
+      return whoami(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN);
+    case "workspace":
+      return workspace(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.target);
   }
 }
 
@@ -506,6 +540,6 @@ main(process.argv.slice(2)).then(
     console.error(
       error instanceof Error ? ((showStack && error.stack) || error.message) : String(error),
     );
-    process.exit(1);
+    process.exit(error instanceof NotSignedInError ? 3 : error instanceof NetworkError ? 4 : 1);
   },
 );

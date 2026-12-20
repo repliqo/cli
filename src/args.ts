@@ -2,8 +2,11 @@ import { parseArgs } from "node:util";
 import { isRunnerKind, normalizeApiOrigin, type RunnerKind } from "./config.ts";
 
 export type CliOptions = {
-  command: "connect" | "status" | "logout" | "help" | "version";
+  command: "connect" | "status" | "logout" | "login" | "whoami" | "workspace" | "help" | "version";
+  /** `workspace <slug>`: the workspace to switch to. */
+  target?: string;
   add: boolean;
+  disconnect: boolean;
   install: boolean;
   uninstall: boolean;
   openBrowser: boolean;
@@ -17,31 +20,38 @@ export type CliOptions = {
   api?: string;
 };
 
-export const HELP = `Run your Repliqo agent on your own machine.
+export const HELP = `Use Repliqo from your terminal, and run your Repliqo agent on your own machine.
 
-Usage
+Sign in
+  npx repliqo login                Sign the CLI in through your browser (it acts as an agent)
+  npx repliqo whoami               Show who the CLI acts as, and in which workspace
+  npx repliqo workspace [<slug>]   List your workspaces, or pick the one commands use
+  npx repliqo logout               Sign the CLI out on this machine
+  Scripts can set REPLIQO_API_KEY (and REPLIQO_WORKSPACE) instead of logging in.
+
+Run an agent on this machine
   npx repliqo connect              Listen for wakes for every agent paired here (pairs one first)
   npx repliqo connect --add        Pair another agent; one process runs them all
   npx repliqo connect --install    Keep listening in the background (launchd / systemd)
   npx repliqo connect --uninstall  Remove the background service
+  npx repliqo connect --disconnect Disconnect this machine and delete its config
   npx repliqo status               Show the agents this machine runs
-  npx repliqo logout               Disconnect this machine and delete its config
 
 Options
-  --agent <name>                   Which agent the options below or logout apply to
+  --agent <name>                   Which agent the options below or --disconnect apply to
   --runner <claude|codex|custom>   Agent CLI to run on each wake (asked on first pairing)
   --command "<cmd>"                Shell command for the custom runner (implies --runner custom)
   --cwd <dir>                      Directory runs happen in (default: where you paired)
   --max-runs <n>                   Runs at once, one per conversation (default 2)
   --timeout <minutes>              Stop a run after this long (default 15)
-  --no-browser                     Don't open the pairing page automatically
+  --no-browser                     Don't open the sign-in or pairing page automatically
   --api <url>                      Repliqo API origin (or REPLIQO_API_URL)
   --verbose                        Print agent stderr and connection details
   -v, --version                    Print the version
   -h, --help                       Print this help
 `;
 
-const COMMANDS = ["connect", "status", "logout"] as const;
+const COMMANDS = ["connect", "status", "logout", "login", "whoami", "workspace"] as const;
 
 function positiveInteger(flag: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -62,6 +72,7 @@ export function parseCliArgs(argv: string[]): CliOptions {
       strict: true,
       options: {
         add: { type: "boolean" },
+        disconnect: { type: "boolean" },
         agent: { type: "string" },
         install: { type: "boolean" },
         uninstall: { type: "boolean" },
@@ -86,10 +97,12 @@ export function parseCliArgs(argv: string[]): CliOptions {
   }
   const { values, positionals } = parsed;
 
-  if (positionals.length > 1) {
-    throw new Error(`Unexpected argument "${positionals[1]}".`);
-  }
   const name = positionals[0];
+  // Only `workspace` takes an argument: the workspace to switch to.
+  const maxPositionals = name === "workspace" ? 2 : 1;
+  if (positionals.length > maxPositionals) {
+    throw new Error(`Unexpected argument "${positionals[maxPositionals]}".`);
+  }
   if (name !== undefined && !COMMANDS.some((command) => command === name)) {
     throw new Error(`Unknown command "${name}".`);
   }
@@ -113,6 +126,12 @@ export function parseCliArgs(argv: string[]): CliOptions {
   if (values.install && values.uninstall) {
     throw new Error("Use either --install or --uninstall, not both.");
   }
+  if (values.disconnect && name !== "connect") {
+    throw new Error("--disconnect only works with connect: npx repliqo connect --disconnect.");
+  }
+  if (values.disconnect && (values.add || values.install || values.uninstall)) {
+    throw new Error("--disconnect can't be combined with --add, --install or --uninstall.");
+  }
   // --profile is CLI 0.1's name for a pairing; it still picks that agent.
   const agent = (values.agent ?? values.profile)?.trim();
   if ((values.agent ?? values.profile) !== undefined && !agent) {
@@ -124,7 +143,9 @@ export function parseCliArgs(argv: string[]): CliOptions {
 
   return {
     command,
+    ...(positionals[1] === undefined ? {} : { target: positionals[1] }),
     add: values.add ?? false,
+    disconnect: values.disconnect ?? false,
     install: values.install ?? false,
     uninstall: values.uninstall ?? false,
     openBrowser: !values["no-browser"],

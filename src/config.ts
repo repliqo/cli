@@ -158,15 +158,19 @@ export function loadConfig(file: string): ConnectConfig | null {
   return value;
 }
 
-/** Writes atomically with mode 0600 inside a 0700 directory: the file holds the device token. */
-export function saveConfig(file: string, config: ConnectConfig): void {
+/** Writes JSON atomically with mode 0600 inside a 0700 directory: these files hold tokens. */
+export function writePrivateJson(file: string, value: unknown): void {
   const dir = path.dirname(file);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
   const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
   chmodSync(temp, 0o600);
   renameSync(temp, file);
+}
+
+export function saveConfig(file: string, config: ConnectConfig): void {
+  writePrivateJson(file, config);
 }
 
 export function deleteConfig(file: string): void {
