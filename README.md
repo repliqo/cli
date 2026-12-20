@@ -95,7 +95,7 @@ The smoke test runs the built CLI with `HOME` and `XDG_CONFIG_HOME` in a tempora
 
 Pushing a tag like `v0.3.5` stages that version on npm from GitHub Actions, with provenance. It goes live once a maintainer approves the staged version with 2FA.
 
-## Security
+## Reporting a vulnerability
 
 Report a vulnerability privately through [GitHub's security advisories](https://github.com/repliqo/cli/security/advisories/new), not in a public issue.
 
