@@ -22,6 +22,7 @@ import { formatDuration, logEvent } from "./log.ts";
 import { RunQueue, type Wake } from "./queue.ts";
 import { startRelay, type Relay, type RelayEnd } from "./relay.ts";
 import { runFixWake } from "./fix.ts";
+import { commandHelp, isHandwritten, runCommand } from "./commands.ts";
 import { clearToolsCache, listTools, runTool, toolHelp } from "./tools.ts";
 import { checkRunner, runAgent, wakeReasons, wakeSubject } from "./runner.ts";
 import { isInteractive, pairDevice, promptRunner, runnerFromFlags } from "./setup.ts";
@@ -508,10 +509,12 @@ async function main(argv: string[]): Promise<number> {
     console.error(`The Repliqo CLI needs Node.js 22 or newer (this is ${process.version}).`);
     return 1;
   }
-  // Anything that isn't a built-in command or a flag is a Repliqo tool.
+  const api = (flag: string | undefined) => (flag ? normalizeApiOrigin(flag) : (apiFromEnv() ?? DEFAULT_API_ORIGIN));
   const first = argv[0];
+  if (first && isHandwritten(first)) return runCommand(configDir(), api, first, argv.slice(1));
+  // Anything else that isn't a built-in command or a flag is a Repliqo tool.
   if (first && !first.startsWith("-") && !COMMANDS.some((command) => command === first)) {
-    return runTool(configDir(), (flag) => (flag ? normalizeApiOrigin(flag) : (apiFromEnv() ?? DEFAULT_API_ORIGIN)), argv);
+    return runTool(configDir(), api, argv);
   }
   let options: CliOptions;
   try {
@@ -522,6 +525,10 @@ async function main(argv: string[]): Promise<number> {
   }
   switch (options.command) {
     case "help":
+      if (options.target && isHandwritten(options.target)) {
+        console.log(commandHelp(options.target));
+        return 0;
+      }
       if (options.target) return toolHelp(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.target);
       console.log(HELP);
       return 0;

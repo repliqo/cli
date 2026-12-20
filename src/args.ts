@@ -30,6 +30,17 @@ Sign in
   npx repliqo logout               Sign the CLI out on this machine
   Scripts can set REPLIQO_API_KEY (and REPLIQO_WORKSPACE) instead of logging in.
 
+Read and reply
+  npx repliqo inbox                Your open conversations, newest first
+  npx repliqo read <conversation>  Read one
+  npx repliqo search <query>       Search conversations
+  npx repliqo reply <conversation> Reply (--draft saves it for a teammate instead)
+  npx repliqo send --to <address> --subject <text>
+                                   Send a new email
+  npx repliqo archive|snooze|assign <conversation>
+  npx repliqo help <command>       Show a command's flags
+  Sends and deletes ask first on a terminal; --yes skips that.
+
 Every Repliqo tool
   npx repliqo tools [<filter>]     List the tools this sign-in can use
   npx repliqo help <tool>          Show a tool's flags
