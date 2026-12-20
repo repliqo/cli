@@ -28,6 +28,29 @@ For scripts and CI, skip `login` and set `REPLIQO_API_KEY` to a workspace API ke
 
 Exit codes: `0` ok, `1` failed, `2` bad arguments, `3` not signed in or not allowed, `4` Repliqo couldn't be reached.
 
+## Every Repliqo tool
+
+Everything Repliqo's MCP server can do is a command, built from the server's own tool list, so new tools show up here without a CLI update.
+
+```
+npx repliqo tools [<filter>]        List the tools this sign-in can use
+npx repliqo help <tool>             Show a tool's description and flags
+npx repliqo <tool> [--flags]        Run one
+```
+
+```
+npx repliqo list_conversations --view open --limit 10
+npx repliqo get_conversation --conversation-id <id>
+echo "Thanks, it's on its way." | npx repliqo send_reply --conversation-id <id> --body -
+npx repliqo archive-conversation --conversation-id <id> --workspace acme
+```
+
+- Flags are the tool's inputs in kebab-case (`conversation_id` → `--conversation-id`). Repeat a flag for a list, pass JSON for anything nested, and use `--no-<flag>` to turn a switch off or clear a value.
+- `-` as a text value reads it from stdin. `--input '<json>'` (or `--input -`) passes all the inputs as one JSON object; flags win over it.
+- `workspace_id` defaults to your workspace (`repliqo workspace`); `--workspace <slug>` overrides it for one command.
+- Output is the tool's own text; `--json` prints the structured result instead.
+- The tool list is cached for a day in `tools.json` next to `auth.json`. `repliqo tools` always fetches it fresh.
+
 ## Run an agent on this machine
 
 ```

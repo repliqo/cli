@@ -11,6 +11,7 @@ describe("parseCliArgs", () => {
       command: "connect",
       add: false,
       disconnect: false,
+      json: false,
       install: false,
       uninstall: false,
       openBrowser: true,
@@ -75,6 +76,12 @@ describe("parseCliArgs", () => {
     expect(parseCliArgs(["whoami"]).command).toBe("whoami");
     expect(parseCliArgs(["workspace"]).target).toBeUndefined();
     expect(parseCliArgs(["workspace", "fernbrook"])).toMatchObject({ command: "workspace", target: "fernbrook" });
+  });
+
+  test("tools and help take one argument", () => {
+    expect(parseCliArgs(["tools", "conversation", "--json"])).toMatchObject({ command: "tools", target: "conversation", json: true });
+    expect(parseCliArgs(["help", "send_reply"])).toMatchObject({ command: "help", target: "send_reply" });
+    expect(parseCliArgs(["help"]).target).toBeUndefined();
   });
 
   test("connect --disconnect replaces logout for the machine", () => {

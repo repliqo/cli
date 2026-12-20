@@ -3,8 +3,8 @@ import { mkdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { login, signOut, whoami, workspace } from "./account.ts";
-import { ApiError, CLI_VERSION, deleteDevice, NetworkError, NotSignedInError } from "./api.ts";
-import { HELP, parseCliArgs, type CliOptions } from "./args.ts";
+import { ApiError, CLI_VERSION, deleteDevice, NetworkError, NotSignedInError, UsageError } from "./api.ts";
+import { COMMANDS, HELP, parseCliArgs, type CliOptions } from "./args.ts";
 import {
   configDir,
   DEFAULT_API_ORIGIN,
@@ -22,6 +22,7 @@ import { formatDuration, logEvent } from "./log.ts";
 import { RunQueue, type Wake } from "./queue.ts";
 import { startRelay, type Relay, type RelayEnd } from "./relay.ts";
 import { runFixWake } from "./fix.ts";
+import { clearToolsCache, listTools, runTool, toolHelp } from "./tools.ts";
 import { checkRunner, runAgent, wakeReasons, wakeSubject } from "./runner.ts";
 import { isInteractive, pairDevice, promptRunner, runnerFromFlags } from "./setup.ts";
 
@@ -32,10 +33,13 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function apiOverride(options: CliOptions): string | undefined {
-  if (options.api) return options.api;
+function apiFromEnv(): string | undefined {
   const fromEnv = process.env.REPLIQO_API_URL;
   return fromEnv ? normalizeApiOrigin(fromEnv) : undefined;
+}
+
+function apiOverride(options: CliOptions): string | undefined {
+  return options.api ?? apiFromEnv();
 }
 
 function resolveDirectory(dir: string): string {
@@ -504,6 +508,11 @@ async function main(argv: string[]): Promise<number> {
     console.error(`The Repliqo CLI needs Node.js 22 or newer (this is ${process.version}).`);
     return 1;
   }
+  // Anything that isn't a built-in command or a flag is a Repliqo tool.
+  const first = argv[0];
+  if (first && !first.startsWith("-") && !COMMANDS.some((command) => command === first)) {
+    return runTool(configDir(), (flag) => (flag ? normalizeApiOrigin(flag) : (apiFromEnv() ?? DEFAULT_API_ORIGIN)), argv);
+  }
   let options: CliOptions;
   try {
     options = parseCliArgs(argv);
@@ -513,6 +522,7 @@ async function main(argv: string[]): Promise<number> {
   }
   switch (options.command) {
     case "help":
+      if (options.target) return toolHelp(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.target);
       console.log(HELP);
       return 0;
     case "version":
@@ -524,8 +534,13 @@ async function main(argv: string[]): Promise<number> {
       return status();
     case "logout":
       return logout(options);
-    case "login":
-      return login(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.openBrowser);
+    case "login": {
+      const code = await login(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.openBrowser);
+      clearToolsCache(configDir()); // a new consent can change which tools there are
+      return code;
+    }
+    case "tools":
+      return listTools(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN, options.target, options.json);
     case "whoami":
       return whoami(configDir(), apiOverride(options) ?? DEFAULT_API_ORIGIN);
     case "workspace":
@@ -540,6 +555,8 @@ main(process.argv.slice(2)).then(
     console.error(
       error instanceof Error ? ((showStack && error.stack) || error.message) : String(error),
     );
-    process.exit(error instanceof NotSignedInError ? 3 : error instanceof NetworkError ? 4 : 1);
+    process.exit(
+      error instanceof UsageError ? 2 : error instanceof NotSignedInError ? 3 : error instanceof NetworkError ? 4 : 1,
+    );
   },
 );

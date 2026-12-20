@@ -13,7 +13,7 @@ function asProblem(error: unknown): Error {
   return error;
 }
 
-async function listWorkspaces(credential: Credential): Promise<Workspace[]> {
+export async function listWorkspaces(credential: Credential): Promise<Workspace[]> {
   const result = await callToolJson(credential, "list_workspaces");
   const list = Array.isArray(result.workspaces) ? (result.workspaces as Record<string, unknown>[]) : [];
   return list.flatMap((entry) =>
@@ -23,7 +23,7 @@ async function listWorkspaces(credential: Credential): Promise<Workspace[]> {
   );
 }
 
-function findWorkspace(workspaces: Workspace[], query: string): Workspace | undefined {
+export function findWorkspace(workspaces: Workspace[], query: string): Workspace | undefined {
   const wanted = query.trim().toLowerCase();
   return workspaces.find((entry) => entry.slug.toLowerCase() === wanted || entry.id === query.trim());
 }

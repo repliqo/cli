@@ -2,9 +2,10 @@ import { parseArgs } from "node:util";
 import { isRunnerKind, normalizeApiOrigin, type RunnerKind } from "./config.ts";
 
 export type CliOptions = {
-  command: "connect" | "status" | "logout" | "login" | "whoami" | "workspace" | "help" | "version";
-  /** `workspace <slug>`: the workspace to switch to. */
+  command: "connect" | "status" | "logout" | "login" | "whoami" | "workspace" | "tools" | "help" | "version";
+  /** `workspace <slug>`, `tools <filter>`, `help <tool>`. */
   target?: string;
+  json: boolean;
   add: boolean;
   disconnect: boolean;
   install: boolean;
@@ -29,6 +30,12 @@ Sign in
   npx repliqo logout               Sign the CLI out on this machine
   Scripts can set REPLIQO_API_KEY (and REPLIQO_WORKSPACE) instead of logging in.
 
+Every Repliqo tool
+  npx repliqo tools [<filter>]     List the tools this sign-in can use
+  npx repliqo help <tool>          Show a tool's flags
+  npx repliqo <tool> [--flags]     Run one: npx repliqo list_conversations --view open
+  --json prints the raw result; a text flag set to - reads stdin (--body -).
+
 Run an agent on this machine
   npx repliqo connect              Listen for wakes for every agent paired here (pairs one first)
   npx repliqo connect --add        Pair another agent; one process runs them all
@@ -51,7 +58,8 @@ Options
   -h, --help                       Print this help
 `;
 
-const COMMANDS = ["connect", "status", "logout", "login", "whoami", "workspace"] as const;
+/** Built-in commands. Anything else is a Repliqo tool (tools.ts), parsed there. */
+export const COMMANDS = ["connect", "status", "logout", "login", "whoami", "workspace", "tools", "help"] as const;
 
 function positiveInteger(flag: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -73,6 +81,7 @@ export function parseCliArgs(argv: string[]): CliOptions {
       options: {
         add: { type: "boolean" },
         disconnect: { type: "boolean" },
+        json: { type: "boolean" },
         agent: { type: "string" },
         install: { type: "boolean" },
         uninstall: { type: "boolean" },
@@ -98,8 +107,8 @@ export function parseCliArgs(argv: string[]): CliOptions {
   const { values, positionals } = parsed;
 
   const name = positionals[0];
-  // Only `workspace` takes an argument: the workspace to switch to.
-  const maxPositionals = name === "workspace" ? 2 : 1;
+  // `workspace`, `tools` and `help` take one argument.
+  const maxPositionals = name === "workspace" || name === "tools" || name === "help" ? 2 : 1;
   if (positionals.length > maxPositionals) {
     throw new Error(`Unexpected argument "${positionals[maxPositionals]}".`);
   }
@@ -146,6 +155,7 @@ export function parseCliArgs(argv: string[]): CliOptions {
     ...(positionals[1] === undefined ? {} : { target: positionals[1] }),
     add: values.add ?? false,
     disconnect: values.disconnect ?? false,
+    json: values.json ?? false,
     install: values.install ?? false,
     uninstall: values.uninstall ?? false,
     openBrowser: !values["no-browser"],
