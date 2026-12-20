@@ -1,7 +1,8 @@
 // End-to-end smoke test of the built CLI on this OS: a mock Repliqo (pairing,
 // ticket, relay socket) and `node dist/repliqo.mjs connect` with a fake
 // `claude` on PATH (an npm-style .cmd shim on Windows). Phase 1 pairs one
-// agent; phase 2 runs two agents in one process. Run with Bun after
+// agent; phase 2 runs two agents in one process; phase 3 runs a Repliqo tool
+// as a generated command with an API key and stdin. Run with Bun after
 // `bun run build`; needs Node 22+ on PATH. Exits non-zero on failure.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +17,8 @@ const DEVICES = new Map([
   ["rq_dev_SMOKE_bit", { device: "devB", agent: { id: "a2", name: "Bit" } }],
 ]);
 const PROMPT = 'Repliqo woke you, agent Pip "&calc&" ^ %PATH% <x>.\nWhy: assigned.';
+const API_KEY = "rq_live_SMOKE_key";
+const REPLY = 'Thanks "&calc&" ^ %PATH% <x>.\nSecond line';
 const cliPath = path.resolve(import.meta.dir, "../dist/repliqo.mjs");
 const root = mkdtempSync(path.join(tmpdir(), "repliqo-smoke-"));
 const bin = path.join(root, "bin");
@@ -43,6 +46,7 @@ if (process.platform === "win32") {
 }
 
 const received: any[] = [];
+const toolCalls: any[] = [];
 let polls = 0;
 const revoked = new Set<string>();
 const server = Bun.serve({
@@ -77,6 +81,34 @@ const server = Bun.serve({
     if (url.pathname === "/v1/connect/ws" && srv.upgrade(req, { data: { device: url.searchParams.get("device") ?? "" } })) {
       return;
     }
+    if (url.pathname === "/mcp" && req.method === "POST") {
+      if (req.headers.get("authorization") !== `Bearer ${API_KEY}`) return new Response("unauthorized", { status: 401 });
+      const rpc = (await req.json()) as { id: number; method: string; params: any };
+      const result =
+        rpc.method === "tools/list"
+          ? {
+              tools: [
+                { name: "list_workspaces", title: "List workspaces", inputSchema: { type: "object", properties: {} } },
+                {
+                  name: "send_reply",
+                  title: "Send reply",
+                  inputSchema: {
+                    type: "object",
+                    properties: {
+                      workspace_id: { type: "string" },
+                      conversation_id: { type: "string" },
+                      body: { type: "string", maxLength: 20000 },
+                    },
+                    required: ["workspace_id", "conversation_id", "body"],
+                  },
+                },
+              ],
+            }
+          : rpc.params.name === "list_workspaces"
+            ? { content: [{ type: "text", text: "{}" }], structuredContent: { workspaces: [{ id: "ws1", slug: "fernbrook", name: "Fernbrook" }] } }
+            : (toolCalls.push(rpc.params), { content: [{ type: "text", text: "Sent." }] });
+      return Response.json({ jsonrpc: "2.0", id: rpc.id, result });
+    }
     return new Response("not found", { status: 404 });
   },
   websocket: {
@@ -110,7 +142,11 @@ const server = Bun.serve({
 });
 
 const apiOrigin = `http://127.0.0.1:${server.port}`;
-const runCli = async (args: string[], configHome: string) => {
+const runCli = async (
+  args: string[],
+  configHome: string,
+  extra: { env?: Record<string, string>; input?: string } = {},
+) => {
   const child = spawn("node", [cliPath, ...args], {
     cwd: runDir,
     env: {
@@ -120,9 +156,12 @@ const runCli = async (args: string[], configHome: string) => {
       HOME: path.join(root, "home"),
       XDG_CONFIG_HOME: configHome,
       APPDATA: configHome,
+      REPLIQO_API_URL: apiOrigin,
+      ...extra.env,
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [extra.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
+  if (extra.input !== undefined) child.stdin?.end(extra.input);
   let output = "";
   child.stdout.on("data", (chunk) => (output += chunk));
   child.stderr.on("data", (chunk) => (output += chunk));
@@ -180,8 +219,24 @@ check(phase2.code === 1, `two agents: exits 1 once both are disconnected (got ${
 check(finished("w-devA") && finished("w-devB"), "two agents: one process runs a wake for each");
 check(/wake\s+Pip\s/.test(phase2.output) && /wake\s+Bit\s/.test(phase2.output), "two agents: log lines name the agent");
 check(!existsSync(path.join(pairedDir, "connect.json")) && !existsSync(path.join(pairedDir, "connect.bit.json")), "two agents: deletes each disconnected pairing");
+
+// Phase 3: a Repliqo tool as a generated command, signed in with an API key.
+const configHome3 = path.join(root, "config3");
+const listedTools = await runCli(["tools"], configHome3, { env: { REPLIQO_API_KEY: API_KEY } });
+check(listedTools.code === 0 && listedTools.output.includes("send_reply"), "tools lists the server's tools");
+const sent = await runCli(["send-reply", "--conversation-id", "c1", "--body", "-"], configHome3, {
+  env: { REPLIQO_API_KEY: API_KEY },
+  input: `${REPLY}\n`,
+});
+check(sent.code === 0 && sent.output.includes("Sent."), `a generated command runs the tool (got ${sent.code})`);
+check(toolCalls.at(-1)?.arguments?.body === REPLY, "--body - passes stdin through unchanged");
+check(toolCalls.at(-1)?.arguments?.workspace_id === "ws1", "the key's workspace is filled in");
+const refused = await runCli(["send_reply", "--conversation-id", "c1", "--body", "x"], configHome3, {
+  env: { REPLIQO_API_KEY: "rq_live_wrong" },
+});
+check(refused.code === 3, `a refused key exits 3 (got ${refused.code})`);
 server.stop(true);
-const output = `${phase1.output}\n--- phase 2 ---\n${listed.output}${phase2.output}`;
+const output = `${phase1.output}\n--- phase 2 ---\n${listed.output}${phase2.output}\n--- phase 3 ---\n${listedTools.output}${sent.output}${refused.output}`;
 
 rmSync(root, { recursive: true, force: true });
 if (failures.length > 0) {

@@ -9,6 +9,9 @@ export class ApiError extends Error {}
 /** Not signed in, or the sign-in expired or isn't allowed: exit code 3. */
 export class NotSignedInError extends ApiError {}
 
+/** Bad flags or arguments: exit code 2. */
+export class UsageError extends ApiError {}
+
 /** Repliqo couldn't be reached: exit code 4. */
 export class NetworkError extends ApiError {}
 
