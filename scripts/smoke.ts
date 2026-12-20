@@ -2,7 +2,7 @@
 // ticket, relay socket) and `node dist/repliqo.mjs connect` with a fake
 // `claude` on PATH (an npm-style .cmd shim on Windows). Phase 1 pairs one
 // agent; phase 2 runs two agents in one process; phase 3 runs a Repliqo tool
-// as a generated command with an API key and stdin. Run with Bun after
+// as a generated command and `reply`, with an API key and stdin. Run with Bun after
 // `bun run build`; needs Node 22+ on PATH. Exits non-zero on failure.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -220,7 +220,7 @@ check(finished("w-devA") && finished("w-devB"), "two agents: one process runs a 
 check(/wake\s+Pip\s/.test(phase2.output) && /wake\s+Bit\s/.test(phase2.output), "two agents: log lines name the agent");
 check(!existsSync(path.join(pairedDir, "connect.json")) && !existsSync(path.join(pairedDir, "connect.bit.json")), "two agents: deletes each disconnected pairing");
 
-// Phase 3: a Repliqo tool as a generated command, signed in with an API key.
+// Phase 3: a Repliqo tool as a generated command, and `reply`, signed in with an API key.
 const configHome3 = path.join(root, "config3");
 const listedTools = await runCli(["tools"], configHome3, { env: { REPLIQO_API_KEY: API_KEY } });
 check(listedTools.code === 0 && listedTools.output.includes("send_reply"), "tools lists the server's tools");
@@ -231,12 +231,22 @@ const sent = await runCli(["send-reply", "--conversation-id", "c1", "--body", "-
 check(sent.code === 0 && sent.output.includes("Sent."), `a generated command runs the tool (got ${sent.code})`);
 check(toolCalls.at(-1)?.arguments?.body === REPLY, "--body - passes stdin through unchanged");
 check(toolCalls.at(-1)?.arguments?.workspace_id === "ws1", "the key's workspace is filled in");
+toolCalls.length = 0;
+const replied = await runCli(["reply", "c1", "--message", "-"], configHome3, {
+  env: { REPLIQO_API_KEY: API_KEY },
+  input: `${REPLY}\n`,
+});
+check(replied.code === 0 && replied.output.includes("Sent."), `reply runs send_reply (got ${replied.code})`);
+check(
+  toolCalls.at(-1)?.name === "send_reply" && toolCalls.at(-1)?.arguments?.body === REPLY,
+  "reply --message - sends stdin unchanged, without asking",
+);
 const refused = await runCli(["send_reply", "--conversation-id", "c1", "--body", "x"], configHome3, {
   env: { REPLIQO_API_KEY: "rq_live_wrong" },
 });
 check(refused.code === 3, `a refused key exits 3 (got ${refused.code})`);
 server.stop(true);
-const output = `${phase1.output}\n--- phase 2 ---\n${listed.output}${phase2.output}\n--- phase 3 ---\n${listedTools.output}${sent.output}${refused.output}`;
+const output = `${phase1.output}\n--- phase 2 ---\n${listed.output}${phase2.output}\n--- phase 3 ---\n${listedTools.output}${sent.output}${replied.output}${refused.output}`;
 
 rmSync(root, { recursive: true, force: true });
 if (failures.length > 0) {

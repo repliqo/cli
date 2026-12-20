@@ -4,7 +4,8 @@ import path from "node:path";
 import { currentWorkspace, findWorkspace, listWorkspaces } from "./account.ts";
 import { UsageError } from "./api.ts";
 import { writePrivateJson } from "./config.ts";
-import { callTool, mcpRequest, resolveCredential, type Credential } from "./mcp.ts";
+import { confirmTool } from "./confirm.ts";
+import { callTool, mcpRequest, resolveCredential, type Credential, type ToolResult } from "./mcp.ts";
 
 /**
  * Every MCP tool as a command (Plan 48, Phase 2): `repliqo <tool> --flags`,
@@ -43,7 +44,7 @@ type Kind = {
 };
 
 const CACHE_TTL_MS = 24 * 60 * 60_000;
-const GLOBAL_FLAGS = "--json, --input <json|->, --workspace <slug>";
+const GLOBAL_FLAGS = "--json, --input <json|->, --workspace <slug>, --yes (sends and deletes don't ask first)";
 
 function simpleKind(schema: JsonSchema): Omit<Kind, "array" | "nullable"> {
   const type = schema.type;
@@ -127,6 +128,7 @@ export type ParsedToolArgs = {
   args: Record<string, unknown>;
   json: boolean;
   help: boolean;
+  yes: boolean;
   workspace?: string;
 };
 
@@ -169,6 +171,7 @@ export function parseToolArgs(tool: ToolDef, argv: string[], readStdin: () => st
   let input: Record<string, unknown> = {};
   let json = false;
   let help = false;
+  let yes = false;
   let workspace: string | undefined;
   let stdinUsed = false;
 
@@ -191,6 +194,10 @@ export function parseToolArgs(tool: ToolDef, argv: string[], readStdin: () => st
     if (name === "json" || name === "help") {
       if (name === "json") json = true;
       else help = true;
+      continue;
+    }
+    if (name === "yes") {
+      yes = true;
       continue;
     }
     if (name === "verbose") continue;
@@ -259,7 +266,7 @@ export function parseToolArgs(tool: ToolDef, argv: string[], readStdin: () => st
       throw new UsageError(`${tool.name} needs ${missing.map((key) => `--${flagName(key)}`).join(", ")}.`);
     }
   }
-  return { args, json, help, ...(workspace === undefined ? {} : { workspace }) };
+  return { args, json, help, yes, ...(workspace === undefined ? {} : { workspace }) };
 }
 
 /** Which credential the cached list belongs to: a new sign-in or key may see other tools. */
@@ -328,7 +335,7 @@ async function findTool(dir: string, credential: Credential, query: string): Pro
   );
 }
 
-async function workspaceId(credential: Credential, flag: string | undefined): Promise<string> {
+export async function workspaceId(credential: Credential, flag: string | undefined): Promise<string> {
   if (flag !== undefined) {
     const workspaces = await listWorkspaces(credential);
     const match = findWorkspace(workspaces, flag);
@@ -346,6 +353,16 @@ function readStdin(): string {
   return readFileSync(0, "utf8");
 }
 
+/** What `--json` prints: the structured result, else the text as JSON, else `{ text }`. */
+export function resultJson(result: ToolResult): unknown {
+  if (result.structured) return result.structured;
+  try {
+    return JSON.parse(result.text);
+  } catch {
+    return { text: result.text };
+  }
+}
+
 /** `repliqo <tool> [--flags]`. */
 export async function runTool(dir: string, defaultApi: (flag: string | undefined) => string, argv: string[]): Promise<number> {
   const [query = "", ...rest] = argv;
@@ -360,24 +377,13 @@ export async function runTool(dir: string, defaultApi: (flag: string | undefined
   if (tool.inputSchema.properties?.workspace_id && args.workspace_id === undefined) {
     args.workspace_id = await workspaceId(credential, parsed.workspace);
   }
+  if (!(await confirmTool(credential, tool.name, args, { yes: parsed.yes }))) return 1;
   const result = await callTool(credential, tool.name, args);
   if (result.isError) {
     console.error(result.text || `${tool.name} failed.`);
     return 1;
   }
-  if (parsed.json) {
-    let value: unknown = result.structured;
-    if (!value) {
-      try {
-        value = JSON.parse(result.text);
-      } catch {
-        value = { text: result.text };
-      }
-    }
-    console.log(JSON.stringify(value, null, 2));
-  } else {
-    console.log(result.text);
-  }
+  console.log(parsed.json ? JSON.stringify(resultJson(result), null, 2) : result.text);
   return 0;
 }
 

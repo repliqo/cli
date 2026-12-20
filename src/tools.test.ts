@@ -70,6 +70,7 @@ describe("parseToolArgs", () => {
       },
       json: true,
       help: false,
+      yes: false,
     });
   });
 

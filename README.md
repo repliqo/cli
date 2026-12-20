@@ -28,6 +28,25 @@ For scripts and CI, skip `login` and set `REPLIQO_API_KEY` to a workspace API ke
 
 Exit codes: `0` ok, `1` failed, `2` bad arguments, `3` not signed in or not allowed, `4` Repliqo couldn't be reached.
 
+## Read and reply
+
+```
+npx repliqo inbox [--inbox <inbox>] [--view open|later|done] [--limit <n>]
+npx repliqo read <conversation> [--full]
+npx repliqo search <query> [--limit <n>]
+npx repliqo reply <conversation> [--message <text>] [--draft] [--all]
+npx repliqo send --to <address> --subject <text> [--message <text>] [--from <inbox>]
+npx repliqo archive <conversation>
+npx repliqo snooze <conversation> --until <2h|3d|1w|tomorrow|date>
+npx repliqo assign <conversation> --to <person>
+```
+
+`inbox` and `search` print one conversation per line, its id first, for `read`, `reply` and the rest. Inboxes go by slug or name, and people by name or email.
+
+`reply` and `send` take the message from `--message`, from stdin with `--message -`, or else from `$EDITOR`. `reply --draft` saves a draft for a teammate to send instead. Repliqo works out who a reply goes to and adds the inbox's signature.
+
+On a terminal, sends and deletes (here and in the generated commands below) show what they'll do and ask first; `--yes` skips that. Without a terminal nothing asks, and the agent's sending rules in Repliqo still apply. `npx repliqo help <command>` shows a command's flags, and `--json` prints the tool's own result.
+
 ## Every Repliqo tool
 
 Everything Repliqo's MCP server can do is a command, built from the server's own tool list, so new tools show up here without a CLI update.
@@ -50,6 +69,10 @@ npx repliqo archive-conversation --conversation-id <id> --workspace acme
 - `workspace_id` defaults to your workspace (`repliqo workspace`); `--workspace <slug>` overrides it for one command.
 - Output is the tool's own text; `--json` prints the structured result instead.
 - The tool list is cached for a day in `tools.json` next to `auth.json`. `repliqo tools` always fetches it fresh.
+
+## A skill for your coding agent
+
+[`skills/repliqo-cli`](skills/repliqo-cli/SKILL.md) teaches Claude Code, Codex and other agents to work in Repliqo through this CLI: which commands to start with, `--json`, stdin for long text, and to draft rather than send unless asked. Copy the folder into `~/.claude/skills/` or `~/.codex/skills/`.
 
 ## Run an agent on this machine
 
@@ -117,10 +140,11 @@ Pass `--runner` again later to switch. The same goes for `--cwd`, `--max-runs` a
 - Fix runs (pull requests) add `Edit` and `Write` inside a fresh worktree only. `--restricted` skips user, project and local settings files (so a repository's hooks and anyone's allow rules) and confines file tools to the worktree; hooks are off through `--settings`; `.github`, `.claude`, `.husky`, `.vscode` and git files can't be edited. The agent never gets a shell or GitHub credentials: the CLI checks the diff, commits with `--no-verify` and `core.hooksPath` pointed at an empty folder, pushes, and opens the draft pull request itself.
 - The prompt goes to Claude Code and Codex on stdin, never as an argument, so nothing Repliqo sends (it includes the agent's own name) passes through a shell. On Windows, npm's `.cmd` shims run through `cmd.exe` with fixed, quoted arguments.
 - Run states sent back to Repliqo carry a short status sentence only, never the agent's output.
+- The CLI's own sign-in lives in `auth.json` next to the pairings, mode 0600, and an API key is read only from `REPLIQO_API_KEY`, never from a flag, so neither ends up in shell history or process lists. Every command is an MCP tool call, so Repliqo's scopes, inbox grants, sending rules and approvals apply to it as to any agent.
 
 ## Docs
 
-[Run your agent on your own machine](https://docs.repliqo.app/mcp/machine/) covers pairing, runners and wakes step by step. [Wake your agent](https://docs.repliqo.app/mcp/wake/) has the wake payload and when wakes are sent.
+[The Repliqo CLI](https://docs.repliqo.app/mcp/cli/) covers signing in and the commands. [Run your agent on your own machine](https://docs.repliqo.app/mcp/machine/) covers pairing, runners and wakes step by step. [Wake your agent](https://docs.repliqo.app/mcp/wake/) has the wake payload and when wakes are sent.
 
 ## Development
 
