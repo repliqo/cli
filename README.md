@@ -93,7 +93,7 @@ bun scripts/smoke.ts       # pair, wake, run and disconnect against a mock Repli
 
 The smoke test runs the built CLI with `HOME` and `XDG_CONFIG_HOME` in a temporary folder, so it never touches your own pairing or background service. To try the CLI against a local Repliqo API, pass `--api http://localhost:8787`.
 
-Pushing a tag like `v0.3.5` publishes that version to npm from GitHub Actions, with provenance.
+Pushing a tag like `v0.3.5` stages that version on npm from GitHub Actions, with provenance. It goes live once a maintainer approves the staged version with 2FA.
 
 ## Security
 
