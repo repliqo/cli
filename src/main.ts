@@ -26,6 +26,7 @@ import { commandHelp, isHandwritten, runCommand } from "./commands.ts";
 import { clearToolsCache, listTools, runTool, toolHelp } from "./tools.ts";
 import { checkRunner, runAgent, wakeReasons, wakeSubject } from "./runner.ts";
 import { isInteractive, pairDevice, promptRunner, runnerFromFlags } from "./setup.ts";
+import { checkT3, runT3 } from "./t3.ts";
 
 const DISCONNECTED =
   "This machine was disconnected from Repliqo. Run `npx repliqo connect` to pair it again.";
@@ -66,6 +67,7 @@ function defaultRunDirectory(): string {
 function runnerLabel(runner: ConnectConfig["runner"]): string {
   if (runner.kind === "claude") return "Claude Code";
   if (runner.kind === "codex") return "Codex";
+  if (runner.kind === "t3") return "T3 Code";
   return `Custom command: ${runner.command ?? ""}`;
 }
 
@@ -137,7 +139,7 @@ async function pairAndConfigure(options: CliOptions, apiOrigin: string): Promise
     throw new Error(
       options.runner === "custom"
         ? 'Pass the command with --command "<cmd>".'
-        : "No terminal to ask in: pass --runner claude, --runner codex or --command \"<cmd>\".",
+        : "No terminal to ask in: pass --runner claude, --runner codex, --runner t3 or --command \"<cmd>\".",
     );
   }
   const approval = await pairDevice(apiOrigin, options.openBrowser);
@@ -267,7 +269,13 @@ function startListener(
     const startedAt = Date.now();
     const outcome = fix
       ? await runFixWake(config, wake, { verbose: options.verbose, signal: runs.signal, log })
-      : await runAgent(config, wake, { verbose: options.verbose, signal: runs.signal });
+      : config.runner.kind === "t3"
+        ? await runT3(config, wake, {
+            verbose: options.verbose,
+            signal: runs.signal,
+            threadsFile: path.join(path.dirname(pairing.file), "t3-threads.json"),
+          })
+        : await runAgent(config, wake, { verbose: options.verbose, signal: runs.signal });
     if (outcome.ok) {
       relay.send({ type: "run", deliveryId: wake.deliveryId, state: "finished" });
       log("done", `${outcome.summary ?? "finished"}  ${formatDuration(Date.now() - startedAt)}`);
@@ -308,7 +316,8 @@ function startListener(
         greeted = true;
       } else if (message.type === "test") {
         // A test only proves the relay reaches this machine; say what else was checked.
-        void checkRunner(config.runner.kind).then((check) =>
+        const { kind } = config.runner;
+        void (kind === "t3" ? checkT3(config.cwd) : checkRunner(kind)).then((check) =>
           log(check.ok ? "test" : "fail", `Test reached this machine. ${check.text}`),
         );
       } else if (message.type === "wake") {

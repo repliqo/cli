@@ -236,6 +236,8 @@ export function buildRunSpec(input: {
           "-",
         ],
       };
+    case "t3":
+      throw new Error("T3 Code runs go through runT3.");
     case "custom": {
       const command = config.runner.command;
       if (!command) throw new Error("The custom runner has no command.");
@@ -356,7 +358,7 @@ type SpawnResult = {
   spawnError: NodeJS.ErrnoException | null;
 };
 
-function spawnCapped(
+export function spawnCapped(
   spec: RunSpec,
   cwd: string,
   timeoutMs: number,
@@ -431,6 +433,7 @@ function spawnCapped(
 const LABELS: Record<RunnerKind, string> = {
   claude: "claude",
   codex: "codex",
+  t3: "T3 Code",
   custom: "The custom command",
 };
 
@@ -439,7 +442,7 @@ const LABELS: Record<RunnerKind, string> = {
  * the runner is on PATH and signed in. It never starts a run. Never throws.
  */
 export async function checkRunner(
-  kind: RunnerKind,
+  kind: Exclude<RunnerKind, "t3">,
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): Promise<{ ok: boolean; text: string }> {

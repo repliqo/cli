@@ -57,7 +57,8 @@ Run an agent on this machine
 
 Options
   --agent <name>                   Which agent the options below or --disconnect apply to
-  --runner <claude|codex|custom>   Agent CLI to run on each wake (asked on first pairing)
+  --runner <claude|codex|t3|custom>
+                                   What to run on each wake (asked on first pairing)
   --command "<cmd>"                Shell command for the custom runner (implies --runner custom)
   --cwd <dir>                      Directory runs happen in (default: where you paired)
   --max-runs <n>                   Runs at once, one per conversation (default 2)
@@ -133,7 +134,7 @@ export function parseCliArgs(argv: string[]): CliOptions {
       : ((name as CliOptions["command"] | undefined) ?? "help");
 
   if (values.runner !== undefined && !isRunnerKind(values.runner)) {
-    throw new Error(`--runner must be claude, codex or custom, got "${values.runner}".`);
+    throw new Error(`--runner must be claude, codex, t3 or custom, got "${values.runner}".`);
   }
   const customCommand = values.command?.trim();
   if (values.command !== undefined && !customCommand) {
