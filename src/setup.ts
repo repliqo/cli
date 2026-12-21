@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 import { ApiError, createPairing, pollPairing, type Approval, type Platform } from "./api.ts";
 import type { ConnectConfig, RunnerKind } from "./config.ts";
 import { findOnPath } from "./runner.ts";
+import { findT3 } from "./t3.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -126,13 +127,15 @@ export async function promptRunner(
     if (customOnly) return { kind: "custom", command: await askCommand(prompt) };
     const claude = findOnPath("claude") !== null;
     const codex = findOnPath("codex") !== null;
-    const fallback = claude ? "1" : codex ? "2" : "3";
+    const t3 = findT3() !== null;
+    const fallback = claude ? "1" : codex ? "2" : t3 ? "3" : "4";
     console.log(`  Which agent CLI should run ${agentName}?`);
     console.log(`    1. Claude Code (${claude ? "found" : "not found"})`);
     console.log(`    2. Codex (${codex ? "found" : "not found"})`);
-    console.log("    3. Custom command");
+    console.log(`    3. T3 Code (${t3 ? "found" : "not found"})`);
+    console.log("    4. Custom command");
     for (;;) {
-      const answer = (await prompt.question(`  Choose 1-3 [${fallback}]: `)).trim() || fallback;
+      const answer = (await prompt.question(`  Choose 1-4 [${fallback}]: `)).trim() || fallback;
       if (answer === "1" || answer === "2") {
         const kind = answer === "1" ? "claude" : "codex";
         if (!(kind === "claude" ? claude : codex)) {
@@ -140,7 +143,11 @@ export async function promptRunner(
         }
         return { kind };
       }
-      if (answer === "3") return { kind: "custom", command: await askCommand(prompt) };
+      if (answer === "3") {
+        if (!t3) console.log("  The t3 command isn't on this machine yet; runs will fail until it is.");
+        return { kind: "t3" };
+      }
+      if (answer === "4") return { kind: "custom", command: await askCommand(prompt) };
     }
   } finally {
     prompt.close();

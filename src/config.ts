@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 export const DEFAULT_API_ORIGIN = "https://api.repliqo.app";
-export const RUNNER_KINDS = ["claude", "codex", "custom"] as const;
+export const RUNNER_KINDS = ["claude", "codex", "t3", "custom"] as const;
 export type RunnerKind = (typeof RUNNER_KINDS)[number];
 
 export type Named = { id: string; name: string };
